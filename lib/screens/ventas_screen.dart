@@ -724,6 +724,8 @@ class _DialogoPan extends StatefulWidget {
 
 class _DialogoPanState extends State<_DialogoPan> {
   final TextEditingController _valorCtrl = TextEditingController();
+  final FocusNode _valorFocus = FocusNode();
+
   String _valorDigits = '';
 
   double precio = 0;
@@ -737,20 +739,60 @@ class _DialogoPanState extends State<_DialogoPan> {
     precio = CurrencyUtils.parse(widget.producto['precio']);
     stock = double.tryParse(widget.producto['stock'].toString()) ?? 0;
     _valorCtrl.text = '';
-  }
 
-  void _recalcularCantidad() {
-    setState(() {
-      cantidad = precio > 0 ? (valor / precio).floor() : 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _valorFocus.requestFocus();
+      }
     });
   }
 
+  @override
+  void dispose() {
+    _valorCtrl.dispose();
+    _valorFocus.dispose();
+    super.dispose();
+  }
+
+  String _soloDigitos(String value) {
+    return value.replaceAll(RegExp(r'[^0-9]'), '');
+  }
+
+  void _recalcularCantidad() {
+    cantidad = precio > 0 ? (valor / precio).floor() : 0;
+  }
+
   void _actualizarValorDesdeDigits() {
-    valor = CurrencyUtils.parse(_valorDigits);
-    _valorCtrl.text = _valorDigits.isEmpty
+    valor = _valorDigits.isEmpty
+        ? 0
+        : CurrencyUtils.parse(_valorDigits);
+
+    final textoFormateado = _valorDigits.isEmpty
         ? ''
         : CurrencyUtils.formatControllerValue(valor);
+
+    _valorCtrl.value = TextEditingValue(
+      text: textoFormateado,
+      selection: TextSelection.collapsed(
+        offset: textoFormateado.length,
+      ),
+    );
+
     _recalcularCantidad();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _valorFocus.requestFocus();
+      }
+    });
+  }
+
+  void _actualizarValorDesdeTecladoFisico(String value) {
+    setState(() {
+      _valorDigits = _soloDigitos(value);
+      valor = CurrencyUtils.parse(value);
+      _recalcularCantidad();
+    });
   }
 
   void _agregarNumero(String n) {
@@ -764,8 +806,9 @@ class _DialogoPanState extends State<_DialogoPan> {
     setState(() {
       if (_valorDigits.isNotEmpty) {
         _valorDigits = _valorDigits.substring(0, _valorDigits.length - 1);
-        _actualizarValorDesdeDigits();
       }
+
+      _actualizarValorDesdeDigits();
     });
   }
 
@@ -780,7 +823,7 @@ class _DialogoPanState extends State<_DialogoPan> {
       insetPadding: const EdgeInsets.all(24),
       child: SizedBox(
         width: 560,
-        height: 420, // 🔥 ALTURA CONTROLADA
+        height: 420,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Row(
@@ -812,13 +855,20 @@ class _DialogoPanState extends State<_DialogoPan> {
 
                     TextField(
                       controller: _valorCtrl,
-                      readOnly: true,
+                      focusNode: _valorFocus,
+                      readOnly: false,
+                      autofocus: true,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: const [
+                        ColombianCurrencyInputFormatter(),
+                      ],
                       textAlign: TextAlign.center,
                       decoration: const InputDecoration(
                         labelText: 'Valor a gastar',
                         hintText: '\$ 0',
                         border: OutlineInputBorder(),
                       ),
+                      onChanged: _actualizarValorDesdeTecladoFisico,
                     ),
 
                     const SizedBox(height: 20),
@@ -932,8 +982,7 @@ class _DialogoPanState extends State<_DialogoPan> {
                               padding: const EdgeInsets.all(6),
                               child: ElevatedButton(
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor:
-                                  const Color(0xFFc0733d),
+                                  backgroundColor: const Color(0xFFc0733d),
                                   padding:
                                   const EdgeInsets.symmetric(vertical: 16),
                                   shape: RoundedRectangleBorder(

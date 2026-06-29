@@ -621,8 +621,8 @@ class _EntradaProveedorDialogState extends State<EntradaProveedorDialog> {
 
     final totalEntrada = _totalEntrada;
 
-    if (totalEntrada <= 0) {
-      _mostrarMensaje('El total de la entrada debe ser mayor a cero');
+    if (totalEntrada < 0) {
+      _mostrarMensaje('El total de la entrada no puede ser negativo');
       return;
     }
 
@@ -645,11 +645,16 @@ class _EntradaProveedorDialogState extends State<EntradaProveedorDialog> {
 
       if (res['success'] == true) {
         final total = CurrencyUtils.parse(res['total'] ?? _totalEntrada);
-        if (_esCaja) {
+        if (_esCaja && total > 0) {
           _actualizarCajaActivaLocal(total);
         }
 
-        _mostrarMensaje('Entrada registrada correctamente', ok: true);
+        _mostrarMensaje(
+          total <= 0
+              ? 'Entrada registrada correctamente sin generar gasto'
+              : 'Entrada registrada correctamente',
+          ok: true,
+        );
         Navigator.pop(context, true);
       } else {
         _mostrarMensaje(res['error'] ?? 'No se pudo registrar la entrada');
@@ -996,9 +1001,11 @@ class _EntradaProveedorDialogState extends State<EntradaProveedorDialog> {
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
-                    _esCaja
-                        ? 'Se descontará del saldo del método elegido.'
-                        : 'Quedará asociado a la caja, pero no descontará saldo físico.',
+                    _totalEntrada <= 0
+                        ? 'Total en cero: solo ingresará inventario, sin crear gasto ni descontar caja.'
+                        : _esCaja
+                            ? 'Se descontará del saldo del método elegido.'
+                            : 'Quedará asociado a la caja, pero no descontará saldo físico.',
                   ),
                   onChanged: _guardando
                       ? null
@@ -1093,6 +1100,19 @@ class _EntradaProveedorDialogState extends State<EntradaProveedorDialog> {
                         ),
                         onChanged: (_) => _marcarTotalManual(),
                       ),
+                      if (_totalEntrada <= 0) ...[
+                        const SizedBox(height: 7),
+                        const Text(
+                          'Entrada de inventario sin costo: no se creará gasto y no afectará saldos de caja.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Color(0xFF536DFE),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                       if (_totalEditadoManual) ...[
                         const SizedBox(height: 7),
                         Text(

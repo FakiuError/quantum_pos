@@ -154,6 +154,12 @@ class _ReporteCajaPdfBuilder {
           pw.SizedBox(height: 14),
           _tarjetasResumen(resumen),
           pw.SizedBox(height: 14),
+          _seccionTitulo('Utilidad del día'),
+          _nota(
+            'Utilidad bruta = valor de productos vendidos - costo de compra. Utilidad neta estimada = utilidad bruta - gastos de caja - gastos no de caja.',
+          ),
+          _cuadroUtilidad(resumen),
+          pw.SizedBox(height: 14),
           _seccionTitulo('Comparativo general del turno'),
           _graficoVentasYGastos(resumen),
           pw.SizedBox(height: 10),
@@ -289,10 +295,10 @@ class _ReporteCajaPdfBuilder {
   pw.Widget _tarjetasResumen(Map<String, dynamic> resumen) {
     final items = [
       ['Ventas', _moneda(resumen['total_ventas'])],
-      ['Gastos de caja', _moneda(resumen['total_gastos_caja'])],
-      ['Gastos no caja', _moneda(resumen['total_gastos_no_caja'])],
-      ['Resultado caja', _moneda(resumen['resultado_caja'])],
-      ['Resultado admin.', _moneda(resumen['resultado_administrativo'])],
+      ['Costo productos', _moneda(resumen['costo_productos_vendidos'])],
+      ['Utilidad bruta', _moneda(resumen['utilidad_bruta_productos'])],
+      ['Utilidad neta estimada', _moneda(resumen['utilidad_despues_gastos_operativos'])],
+      ['Gastos operativos', _moneda(resumen['total_gastos_operativos'])],
       ['Ventas registradas', _texto(resumen['cantidad_ventas'])],
     ];
 
@@ -323,16 +329,146 @@ class _ReporteCajaPdfBuilder {
     );
   }
 
+  pw.Widget _cuadroUtilidad(Map<String, dynamic> resumen) {
+    final utilidadNeta = _num(resumen['utilidad_despues_gastos_operativos']);
+    final utilidadCaja = _num(resumen['utilidad_despues_gastos_caja']);
+    final margenBruto = _num(resumen['margen_utilidad_bruta']);
+
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.all(12),
+      decoration: pw.BoxDecoration(
+        color: PdfColor.fromHex('#FFF8F3'),
+        borderRadius: pw.BorderRadius.circular(10),
+        border: pw.Border.all(color: _bordeClaro),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Row(
+            children: [
+              pw.Expanded(
+                child: _miniIndicadorUtilidad(
+                  'Margen bruto',
+                  '${margenBruto.toStringAsFixed(1)}%',
+                  _azul,
+                ),
+              ),
+              pw.SizedBox(width: 8),
+              pw.Expanded(
+                child: _miniIndicadorUtilidad(
+                  utilidadCaja < 0 ? 'Pérdida desp. caja' : 'Utilidad desp. caja',
+                  _moneda(utilidadCaja),
+                  utilidadCaja < 0 ? _rojo : _verde,
+                ),
+              ),
+              pw.SizedBox(width: 8),
+              pw.Expanded(
+                child: _miniIndicadorUtilidad(
+                  utilidadNeta < 0 ? 'Pérdida neta estimada' : 'Utilidad neta estimada',
+                  _moneda(utilidadNeta),
+                  utilidadNeta < 0 ? _rojo : _verde,
+                ),
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 10),
+          pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.4),
+            columnWidths: {
+              0: const pw.FlexColumnWidth(2.2),
+              1: const pw.FlexColumnWidth(1.2),
+            },
+            children: [
+              _filaUtilidad('Valor productos vendidos', resumen['valor_productos_vendidos']),
+              _filaUtilidad('(-) Costo compra productos vendidos', resumen['costo_productos_vendidos']),
+              _filaUtilidad('(=) Utilidad bruta productos', resumen['utilidad_bruta_productos'], destacado: true),
+              _filaUtilidad('(-) Gastos que salieron de caja', resumen['total_gastos_caja']),
+              _filaUtilidad('(=) Utilidad después de gastos de caja', resumen['utilidad_despues_gastos_caja'], destacado: true),
+              _filaUtilidad('(-) Gastos no caja / administrativos', resumen['total_gastos_no_caja']),
+              _filaUtilidad('(=) Utilidad neta estimada del día', resumen['utilidad_despues_gastos_operativos'], destacado: true, finalRow: true),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _miniIndicadorUtilidad(String label, String value, PdfColor color) {
+    return pw.Container(
+      padding: const pw.EdgeInsets.all(9),
+      decoration: pw.BoxDecoration(
+        color: PdfColors.white,
+        borderRadius: pw.BorderRadius.circular(8),
+        border: pw.Border.all(color: PdfColors.grey300),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(label, style: const pw.TextStyle(fontSize: 7.6, color: PdfColors.grey700)),
+          pw.SizedBox(height: 3),
+          pw.Text(
+            value,
+            style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  pw.TableRow _filaUtilidad(
+    String label,
+    dynamic value, {
+    bool destacado = false,
+    bool finalRow = false,
+  }) {
+    final valueNum = _num(value);
+    final color = valueNum < 0 ? _rojo : PdfColors.black;
+
+    return pw.TableRow(
+      decoration: destacado
+          ? pw.BoxDecoration(
+              color: finalRow ? PdfColor.fromHex('#ECFDF3') : PdfColor.fromHex('#F8F1EC'),
+            )
+          : null,
+      children: [
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          child: pw.Text(
+            label,
+            style: pw.TextStyle(
+              fontSize: 8,
+              fontWeight: destacado ? pw.FontWeight.bold : pw.FontWeight.normal,
+            ),
+          ),
+        ),
+        pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+          child: pw.Text(
+            _moneda(value),
+            textAlign: pw.TextAlign.right,
+            style: pw.TextStyle(
+              fontSize: 8,
+              fontWeight: destacado ? pw.FontWeight.bold : pw.FontWeight.normal,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   pw.Widget _graficoVentasYGastos(Map<String, dynamic> resumen) {
-    final resultadoAdmin = _num(resumen['resultado_administrativo']);
+    final utilidadNeta = _num(resumen['utilidad_despues_gastos_operativos']);
+    final gastosOperativos = _num(resumen['total_gastos_operativos']);
     final items = [
-      _BarraReporte('Ventas', _num(resumen['total_ventas']), _marron),
-      _BarraReporte('Gastos caja', _num(resumen['total_gastos_caja']), _naranja),
-      _BarraReporte('Gastos no caja', _num(resumen['total_gastos_no_caja']), _grisGrafico),
+      _BarraReporte('Valor productos', _num(resumen['valor_productos_vendidos']), _marron),
+      _BarraReporte('Costo productos', _num(resumen['costo_productos_vendidos']), _azul),
+      _BarraReporte('Gastos operativos', gastosOperativos, _naranja),
       _BarraReporte(
-        resultadoAdmin < 0 ? 'Pérdida admin.' : 'Utilidad admin.',
-        resultadoAdmin,
-        resultadoAdmin < 0 ? _rojo : _verde,
+        utilidadNeta < 0 ? 'Pérdida neta' : 'Utilidad neta',
+        utilidadNeta,
+        utilidadNeta < 0 ? _rojo : _verde,
       ),
     ];
 
@@ -340,9 +476,9 @@ class _ReporteCajaPdfBuilder {
         .map((e) => e.valor.abs())
         .fold<double>(0, (prev, current) => current > prev ? current : prev);
 
-    final mensajeResultado = resultadoAdmin < 0
-        ? 'Resultado negativo: los gastos del turno superaron las ventas. Este valor representa una pérdida administrativa.'
-        : 'Resultado positivo: las ventas del turno superaron los gastos registrados.';
+    final mensajeResultado = utilidadNeta < 0
+        ? 'Resultado negativo: el costo de compra y los gastos del turno superaron el valor vendido.'
+        : 'Resultado positivo: después del costo de compra y los gastos, el turno deja utilidad estimada.';
 
     return pw.Container(
       width: double.infinity,
@@ -356,12 +492,12 @@ class _ReporteCajaPdfBuilder {
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
           pw.Text(
-            'Ventas vs gastos y resultado del turno',
+            'Valor vendido, costos y utilidad estimada',
             style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
           ),
           pw.SizedBox(height: 4),
           pw.Text(
-            'Las barras de ventas y gastos se muestran como valores positivos. El resultado administrativo se muestra a la derecha si es utilidad y a la izquierda si es pérdida.',
+            'Los costos y gastos se muestran como valores positivos para comparar. La utilidad neta se muestra a la derecha si es positiva y a la izquierda si es pérdida.',
             style: const pw.TextStyle(fontSize: 7.4, color: PdfColors.grey700),
           ),
           pw.SizedBox(height: 8),
@@ -373,12 +509,12 @@ class _ReporteCajaPdfBuilder {
             width: double.infinity,
             padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: pw.BoxDecoration(
-              color: resultadoAdmin < 0
+              color: utilidadNeta < 0
                   ? PdfColor.fromHex('#FEF3F2')
                   : PdfColor.fromHex('#ECFDF3'),
               borderRadius: pw.BorderRadius.circular(7),
               border: pw.Border.all(
-                color: resultadoAdmin < 0
+                color: utilidadNeta < 0
                     ? PdfColor.fromHex('#FDA29B')
                     : PdfColor.fromHex('#ABEFC6'),
               ),
@@ -387,7 +523,7 @@ class _ReporteCajaPdfBuilder {
               mensajeResultado,
               style: pw.TextStyle(
                 fontSize: 7.6,
-                color: resultadoAdmin < 0 ? _rojo : _verde,
+                color: utilidadNeta < 0 ? _rojo : _verde,
                 fontWeight: pw.FontWeight.bold,
               ),
             ),
@@ -482,12 +618,9 @@ class _ReporteCajaPdfBuilder {
     List<Map<String, dynamic>> productosVendidos,
   ) {
     final totalVentas = _num(resumen['total_ventas']);
-    final totalGastosCaja = _num(resumen['total_gastos_caja']);
-    final totalGastosNoCaja = _num(resumen['total_gastos_no_caja']);
     final cantidadVentas = _num(resumen['cantidad_ventas']);
-    final totalGastos = totalGastosCaja + totalGastosNoCaja;
     final ticketPromedio = cantidadVentas <= 0 ? 0 : totalVentas / cantidadVentas;
-    final gastosSobreVentas = totalVentas <= 0 ? 0 : (totalGastos / totalVentas) * 100;
+    final margenBruto = _num(resumen['margen_utilidad_bruta']);
 
     final productoTop = productosVendidos.isEmpty
         ? 'Sin ventas'
@@ -495,8 +628,8 @@ class _ReporteCajaPdfBuilder {
 
     final items = [
       ['Ticket promedio', _moneda(ticketPromedio)],
-      ['Gastos / ventas', '${gastosSobreVentas.toStringAsFixed(1)}%'],
-      ['Gasto total', _moneda(totalGastos)],
+      ['Margen bruto', '${margenBruto.toStringAsFixed(1)}%'],
+      ['Costo productos vendidos', _moneda(resumen['costo_productos_vendidos'])],
       ['Producto más vendido', productoTop],
     ];
 
@@ -612,20 +745,24 @@ class _ReporteCajaPdfBuilder {
     if (rows.isEmpty) return _sinDatos('No hay productos vendidos para mostrar.');
 
     final data = <List<String>>[
-      ['Código', 'Producto', 'Cantidad vendida', 'Total vendido'],
+      ['Código', 'Producto', 'Cant.', 'Vendido', 'Costo', 'Utilidad'],
       ...rows.map((r) => [
             _texto(r['codigo']),
-            _recortar(_texto(r['nombre']), 42),
+            _recortar(_texto(r['nombre']), 32),
             _cantidad(r['cantidad_vendida']),
             _moneda(r['total_vendido']),
+            _moneda(r['costo_total_compra']),
+            _moneda(r['utilidad_bruta']),
           ]),
     ];
 
-    return _tabla(data, columnWidths: {
-      0: const pw.FlexColumnWidth(0.9),
-      1: const pw.FlexColumnWidth(2.7),
-      2: const pw.FlexColumnWidth(1.1),
-      3: const pw.FlexColumnWidth(1.1),
+    return _tabla(data, fontSize: 6.8, columnWidths: {
+      0: const pw.FlexColumnWidth(0.75),
+      1: const pw.FlexColumnWidth(2.25),
+      2: const pw.FlexColumnWidth(0.7),
+      3: const pw.FlexColumnWidth(1.0),
+      4: const pw.FlexColumnWidth(1.0),
+      5: const pw.FlexColumnWidth(1.0),
     });
   }
 

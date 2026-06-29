@@ -45,4 +45,40 @@ class LoginService {
       };
     }
   }
+
+  Future<Map<String, dynamic>> verificarClaveUsuario({
+    required int idUsuario,
+    required String contrasena,
+  }) async {
+    final url = Uri.parse('$_baseUrl/usuarios_verificar_clave.php');
+
+    try {
+      final response = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'id_usuario': idUsuario,
+          'contrasena': contrasena,
+        }),
+      );
+
+      if (response.body.trim().isEmpty) {
+        return {
+          'success': false,
+          'message': 'Respuesta vacía del servidor',
+        };
+      }
+
+      final decoded = json.decode(response.body);
+      return decoded is Map<String, dynamic>
+          ? decoded
+          : Map<String, dynamic>.from(decoded);
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'No se pudo verificar la clave. Verifica tu conexión.',
+      };
+    }
+  }
+
 }
